@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: scripts/plan.sh <live commit> <new commit>
+# Usage: scripts/plan.sh <main> <main with the pull request merged>
 # Works out which environment a pull request releases to, and enforces the order: dev, then staging, then production.
 set -euo pipefail
 digest() { git show "$1:corner-shop/$2/kustomization.yaml" | sed -nE 's/^ +digest: (sha256:[0-9a-f]{64}).*/\1/p'; }
