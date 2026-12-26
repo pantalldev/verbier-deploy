@@ -3,7 +3,7 @@ resources: [../base, canary.yaml]
 images:
   - name: corner-shop
     newName: ghcr.io/pantalldev/corner-shop/app
-    digest: sha256:2c16cf8b9a5e3491be6512bad33430435fcd91bab79e210ea6481e08bb1b9bbb # 4f47921 Corner Shop
+    digest: sha256:6f2a3bd8b97b0f6afc128b5522521c2ce2e2834eb5bd17124d1fc6bce37d0c08 # 65c9309 Fix the crash when a UK postcode is missing (5)
 patches:
   - target: { kind: Rollout }
     patch: |-
