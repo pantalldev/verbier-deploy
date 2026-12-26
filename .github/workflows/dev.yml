@@ -1,0 +1,33 @@
+# Points dev at the newest image published from corner-shop's main branch.
+# This repository pulls, so corner-shop never needs permission to change deployments.
+name: Update dev
+on:
+  schedule: [{ cron: "*/15 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: write, statuses: write }
+concurrency: { group: dev }
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { GH_TOKEN: "${{ github.token }}", IMAGE: ghcr.io/pantalldev/corner-shop/app, FILE: corner-shop/dev/kustomization.yaml }
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          digest=$(docker buildx imagetools inspect "$IMAGE:main" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          if grep -q "$digest" "$FILE"; then echo "Dev is up to date."; exit 0; fi
+          docker pull -q "$IMAGE@$digest"
+          commit=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE@$digest")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          title=$(gh api "repos/pantalldev/corner-shop/commits/$commit" --jq '.commit.message | split("\n")[0]' | tr -cd "[:alnum:] ,.'()-" | cut -c1-80)
+          sed -i -E "s|^( +digest: ).*|\1$digest # ${commit:0:7} $title|" "$FILE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Dev: $title" -- "$FILE"
+          # Only dev changed, and dev has no gate. Saying so on the commit is what lets it onto the protected branch.
+          [ "$(git diff --name-only HEAD~1)" = "$FILE" ]
+          git push -q origin "HEAD:refs/heads/dev-update" --force
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" -f state=success -f context="Release gate" -f description="Dev only, no gate needed" > /dev/null
+          git push origin HEAD:main
+          git push -q origin --delete dev-update

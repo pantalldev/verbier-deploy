@@ -1,0 +1,10 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: { name: dev, namespace: argocd }
+spec:
+  project: shops
+  source: { repoURL: https://github.com/pantalldev/verbier-deploy, targetRevision: main, path: corner-shop/dev }
+  destination: { server: https://kubernetes.default.svc, namespace: dev }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

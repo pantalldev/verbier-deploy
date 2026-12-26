@@ -1,0 +1,10 @@
+namespace: dev
+resources: [../base]
+images:
+  - name: corner-shop
+    newName: ghcr.io/pantalldev/corner-shop/app
+    digest: sha256:a83d4f0a5832235bacef5a807dcf17170fa0c3d5847db39fbec71b47787397ce # 2c64ccd Charge more to ship to remote UK areas
+patches:
+  - target: { kind: Rollout }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/env, value: [{ name: TAX_REGION, value: dev }] }

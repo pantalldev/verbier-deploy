@@ -1,0 +1,20 @@
+# Saves pull request results for the Verbier page. Runs trusted code from main, and treats results as data.
+name: Record results
+on:
+  workflow_run: { workflows: [Release check, Update dev], types: [completed] }
+  pull_request_target: { types: [closed] }
+  workflow_dispatch:
+permissions: { contents: write, actions: read, pull-requests: read }
+concurrency: { group: record }
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: pantalldev/verbier, path: verbier }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: node --experimental-strip-types --no-warnings verbier/server/record.ts release.yml
+        env: { GH_TOKEN: "${{ github.token }}" }
