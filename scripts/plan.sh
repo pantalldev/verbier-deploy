@@ -13,7 +13,9 @@ case $env in
   staging) before=dev ;;
   production) before=staging ;;
 esac
-[[ "$(digest "$2" "$env")" == "$(digest "$1" $before)" ]] || { echo "::error::$env can only get the image that is in $before." >&2; exit 1; }
+# The environment before may have moved on since, so look at everything it has run.
+history=$(git log -p --format= "$1" -- "corner-shop/$before/kustomization.yaml")
+grep -qE "^\+ +digest: $(digest "$2" "$env")( |$)" <<< "$history" || { echo "::error::$env can only get an image that has been in $before." >&2; exit 1; }
 echo "env=$env"
 echo "live=ghcr.io/pantalldev/corner-shop/app@$(digest "$1" "$env")"
 echo "new=ghcr.io/pantalldev/corner-shop/app@$(digest "$2" "$env")"
