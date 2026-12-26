@@ -17,7 +17,7 @@ To undo a release, revert its commit.
 
 ## What every release has to pass
 
-1. **Order.** A release changes one environment, and only to the image already in the one before it.
+1. **Order.** A release changes one environment, and only to an image that has already been in the one before it.
 2. **Comparison.** [Verbier](https://github.com/pantalldev/verbier) sends the same 200 requests to the current image and the new one, and checks that a rollback would work and that every setting exists.
 3. **Rehearsal.** In a temporary Kubernetes cluster, Argo CD deploys the environment as it is now, then the release. For production, Argo Rollouts gives the new image 25% of pods, then 50%, then all of them, and sends it simulated requests at each step. Two failures stop it and bring the old image back.
 
