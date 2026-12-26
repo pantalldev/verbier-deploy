@@ -3,7 +3,7 @@ resources: [../base]
 images:
   - name: corner-shop
     newName: ghcr.io/pantalldev/corner-shop/app
-    digest: sha256:510863e9280ca2b461f5466a3cdf34792f7543eed928580eb5c350bf215a171c # 4e16057 Refresh the home page wording
+    digest: sha256:0cc37a6c6d2796f42aa316023058b4c873de2f4e67ef33232cf3b3a57fe1cc4b # c6e5108 Say which unit prices use
 patches:
   - target: { kind: Rollout }
     patch: |-
