@@ -3,7 +3,7 @@ resources: [../base]
 images:
   - name: corner-shop
     newName: ghcr.io/pantalldev/corner-shop
-    digest: sha256:30f018ac56cb2f5e236c954478c8c02217120742b00ed256e3a066c0b4306270
+    digest: sha256:81cad43984adc65e2df04eeba5116512f269a3761181a865d89bad3311807666
 patches:
   - target: { kind: Rollout }
     patch: |-
