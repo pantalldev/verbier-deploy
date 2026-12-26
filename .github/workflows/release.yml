@@ -17,7 +17,8 @@ jobs:
         with: { fetch-depth: 0 }
       - name: Check the order
         id: plan
-        run: scripts/plan.sh "$LIVE" "$NEW" | tee -a "$GITHUB_OUTPUT"
+        # GITHUB_SHA is main with this pull request merged in, so newer changes on main don't look like part of it.
+        run: scripts/plan.sh "$GITHUB_SHA^1" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         if: steps.plan.outputs.env
         with: { repository: pantalldev/verbier, path: verbier }
