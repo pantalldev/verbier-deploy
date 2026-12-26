@@ -3,7 +3,7 @@ resources: [../base]
 images:
   - name: corner-shop
     newName: ghcr.io/pantalldev/corner-shop/app
-    digest: sha256:a83d4f0a5832235bacef5a807dcf17170fa0c3d5847db39fbec71b47787397ce # 2c64ccd Charge more to ship to remote UK areas
+    digest: sha256:510863e9280ca2b461f5466a3cdf34792f7543eed928580eb5c350bf215a171c # 2ea9904 Refresh the home page wording
 patches:
   - target: { kind: Rollout }
     patch: |-
