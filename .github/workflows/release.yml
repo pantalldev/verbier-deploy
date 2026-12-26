@@ -1,39 +1,46 @@
 name: Release check
-on:
-  push: { branches: [main] }
-  pull_request:
+on: pull_request
 permissions: { contents: read }
 concurrency: { group: "release-${{ github.ref }}", cancel-in-progress: true }
 env:
-  LIVE: ${{ github.event.pull_request.base.sha || github.sha }}
-  NEW: ${{ github.event.pull_request.head.sha || github.sha }}
+  LIVE: ${{ github.event.pull_request.base.sha }}
+  NEW: ${{ github.event.pull_request.head.sha }}
 
 jobs:
   compare:
-    name: Compare with production
+    name: Compare images
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs: { env: "${{ steps.plan.outputs.env }}" }
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
+      - name: Check the order
+        id: plan
+        run: scripts/plan.sh "$LIVE" "$NEW" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        if: steps.plan.outputs.env
         with: { repository: pantalldev/verbier, path: verbier }
       - uses: actions/setup-node@v7
+        if: steps.plan.outputs.env
         with: { node-version: 22 }
-      - name: Compare the two images
+      - name: Compare with what is running
+        if: steps.plan.outputs.env
+        env: { TARGET: "${{ steps.plan.outputs.env }}", LIVE_IMAGE: "${{ steps.plan.outputs.live }}", NEW_IMAGE: "${{ steps.plan.outputs.new }}" }
         run: |
-          image() { git show "$1:corner-shop/$2/kustomization.yaml" | sed -nE 's/^ +digest: /ghcr.io\/pantalldev\/corner-shop@/p'; }
-          live=$(image "$LIVE" production) new=$(image "$NEW" production)
-          [ "$new" = "$(image "$NEW" staging)" ] || { echo "::error::Staging and production must use the same digest."; exit 1; }
-          git checkout -q "$NEW"
-          settings=$(kubectl kustomize corner-shop/production | yq 'select(.kind == "Rollout") | .spec.template.spec.containers[0].env[].name' | paste -sd, -)
-          docker pull -q "$live"; docker pull -q "$new"
-          cd verbier && npm run -s images -- --live "$live" --next "$new" --settings "$settings"
+          settings=$(kubectl kustomize "corner-shop/$TARGET" | yq 'select(.kind == "Rollout") | .spec.template.spec.containers[0].env[].name' | paste -sd, -)
+          docker pull -q "$LIVE_IMAGE" & docker pull -q "$NEW_IMAGE"; wait
+          cd verbier && npm run -s images -- --live "$LIVE_IMAGE" --next "$NEW_IMAGE" --against "$TARGET" --settings "$settings" --json "$RUNNER_TEMP/compare.json"
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.plan.outputs.env
+        with: { name: compare, path: "${{ runner.temp }}/compare.json", if-no-files-found: ignore }
 
   rehearse:
     name: Rehearse the rollout
+    needs: compare
+    if: ${{ !cancelled() && needs.compare.outputs.env }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     env: { ARGOCD: v3.6.7, ROLLOUTS: v1.11.0 }
     steps:
       - uses: actions/checkout@v7
@@ -43,15 +50,30 @@ jobs:
           kind create cluster --wait 90s
           kubectl create namespace argocd
           kubectl create namespace argo-rollouts
-          kubectl apply -n argocd --server-side --force-conflicts -f "https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD/manifests/core-install.yaml"
-          kubectl apply -n argo-rollouts --server-side -f "https://github.com/argoproj/argo-rollouts/releases/download/$ROLLOUTS/install.yaml"
-          kubectl -n argocd wait --for=condition=Available deployment --all --timeout=180s
-          kubectl -n argocd rollout status statefulset argocd-application-controller --timeout=180s
+          kubectl apply -n argocd --server-side --force-conflicts -f "https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD/manifests/core-install.yaml" > /dev/null
+          kubectl apply -n argo-rollouts --server-side -f "https://github.com/argoproj/argo-rollouts/releases/download/$ROLLOUTS/install.yaml" > /dev/null
+          kubectl -n argocd delete deployment argocd-applicationset-controller # not used here
+          kubectl -n argocd wait --for=condition=Available deployment --all --timeout=240s
+          kubectl -n argocd rollout status statefulset argocd-application-controller --timeout=120s
           kubectl -n argo-rollouts wait --for=condition=Available deployment --all --timeout=120s
-      - run: scripts/rehearse.sh "$LIVE" "$NEW"
+      - run: scripts/rehearse.sh "${{ needs.compare.outputs.env }}" "$LIVE" "$NEW" "$RUNNER_TEMP/rehearsal.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: rehearsal, path: "${{ runner.temp }}/rehearsal.json", if-no-files-found: ignore }
       - name: Details
-        if: failure()
+        if: failure() || cancelled()
         run: |
-          kubectl -n argocd get applications -o wide || true
-          kubectl get rollouts,analysisruns,jobs,pods -A || true
-          kubectl -n argocd logs statefulset/argocd-application-controller --tail 30 || true
+          kubectl get applications,rollouts,analysisruns,pods -A || true
+          kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -20 || true
+
+  gate: # the one check GitHub requires before merging
+    name: Release gate
+    needs: [compare, rehearse]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env: { COMPARE: "${{ needs.compare.result }}", REHEARSE: "${{ needs.rehearse.result }}", TARGET: "${{ needs.compare.outputs.env }}" }
+        run: |
+          echo "Comparison: $COMPARE. Rehearsal: $REHEARSE."
+          [ "$COMPARE" = success ] && { [ "$REHEARSE" = success ] || { [ -z "$TARGET" ] && [ "$REHEARSE" = skipped ]; }; }
