@@ -1,0 +1,22 @@
+namespace: production
+resources: [../base, canary.yaml]
+images:
+  - name: corner-shop
+    newName: ghcr.io/pantalldev/corner-shop
+    digest: sha256:30f018ac56cb2f5e236c954478c8c02217120742b00ed256e3a066c0b4306270
+patches:
+  - target: { kind: Rollout }
+    patch: |-
+      - { op: add, path: /spec/template/spec/containers/0/env, value: [{ name: TAX_REGION, value: live }] }
+      - { op: replace, path: /spec/replicas, value: 4 }
+      - op: replace
+        path: /spec/strategy/canary
+        value:
+          canaryService: corner-shop-canary
+          stableService: corner-shop-stable
+          # Traffic is split by pod count, so with 4 pods the smallest step is 25%.
+          steps:
+            - setWeight: 25
+            - analysis: { templates: [{ templateName: requests-succeed }] }
+            - setWeight: 50
+            - analysis: { templates: [{ templateName: requests-succeed }] }

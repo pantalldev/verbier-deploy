@@ -1,0 +1,4 @@
+apiVersion: v1
+kind: Service
+metadata: { name: corner-shop }
+spec: { selector: { app: corner-shop }, ports: [{ port: 80, targetPort: 3000 }] }
