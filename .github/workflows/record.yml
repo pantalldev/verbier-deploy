@@ -2,7 +2,7 @@
 name: Record results
 on:
   workflow_run: { workflows: [Release check, Update dev], types: [completed] }
-  pull_request_target: { types: [closed] }
+  push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: write, actions: read, pull-requests: read }
 concurrency: { group: record }
