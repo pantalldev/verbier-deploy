@@ -3,7 +3,7 @@ resources: [../base]
 images:
   - name: corner-shop
     newName: ghcr.io/pantalldev/corner-shop/app
-    digest: sha256:0cc37a6c6d2796f42aa316023058b4c873de2f4e67ef33232cf3b3a57fe1cc4b # c6e5108 Say which unit prices use
+    digest: sha256:6f2a3bd8b97b0f6afc128b5522521c2ce2e2834eb5bd17124d1fc6bce37d0c08 # 54950d2 Fix the crash when a UK postcode is missing (5)
 patches:
   - target: { kind: Rollout }
     patch: |-
