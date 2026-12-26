@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata: { name: corner-shop }
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  progressDeadlineSeconds: 120
+  selector: { matchLabels: { app: corner-shop } }
+  strategy: { canary: {} }
+  template:
+    metadata: { labels: { app: corner-shop } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: shop
+          image: corner-shop # each environment sets the exact digest
+          ports: [{ containerPort: 3000 }]
+          readinessProbe: { httpGet: { path: /health, port: 3000 }, periodSeconds: 2 }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 192Mi }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes: [{ name: data, emptyDir: {} }] # demo only: orders are lost when a pod restarts

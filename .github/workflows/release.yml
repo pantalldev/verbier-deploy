@@ -1,0 +1,57 @@
+name: Release check
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "release-${{ github.ref }}", cancel-in-progress: true }
+env:
+  LIVE: ${{ github.event.pull_request.base.sha || github.sha }}
+  NEW: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  compare:
+    name: Compare with production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/checkout@v7
+        with: { repository: pantalldev/verbier, path: verbier }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Compare the two images
+        run: |
+          image() { git show "$1:corner-shop/$2/kustomization.yaml" | sed -nE 's/^ +digest: /ghcr.io\/pantalldev\/corner-shop@/p'; }
+          live=$(image "$LIVE" production) new=$(image "$NEW" production)
+          [ "$new" = "$(image "$NEW" staging)" ] || { echo "::error::Staging and production must use the same digest."; exit 1; }
+          git checkout -q "$NEW"
+          settings=$(kubectl kustomize corner-shop/production | yq 'select(.kind == "Rollout") | .spec.template.spec.containers[0].env[].name' | paste -sd, -)
+          docker pull -q "$live"; docker pull -q "$new"
+          cd verbier && npm run -s images -- --live "$live" --next "$new" --settings "$settings"
+
+  rehearse:
+    name: Rehearse the rollout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { ARGOCD: v3.6.7, ROLLOUTS: v1.11.0 }
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Create a throwaway cluster
+        run: |
+          kind create cluster --wait 90s
+          kubectl create namespace argocd
+          kubectl create namespace argo-rollouts
+          kubectl apply -n argocd --server-side --force-conflicts -f "https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD/manifests/core-install.yaml"
+          kubectl apply -n argo-rollouts --server-side -f "https://github.com/argoproj/argo-rollouts/releases/download/$ROLLOUTS/install.yaml"
+          kubectl -n argocd wait --for=condition=Available deployment --all --timeout=180s
+          kubectl -n argocd rollout status statefulset argocd-application-controller --timeout=180s
+          kubectl -n argo-rollouts wait --for=condition=Available deployment --all --timeout=120s
+      - run: scripts/rehearse.sh "$LIVE" "$NEW"
+      - name: Details
+        if: failure()
+        run: |
+          kubectl -n argocd get applications -o wide || true
+          kubectl get rollouts,analysisruns,jobs,pods -A || true
+          kubectl -n argocd logs statefulset/argocd-application-controller --tail 30 || true

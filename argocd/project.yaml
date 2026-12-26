@@ -1,0 +1,10 @@
+# Limits what this repository can deploy, and where.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: shops, namespace: argocd }
+spec:
+  sourceRepos: [https://github.com/pantalldev/verbier-deploy]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: staging }
+    - { server: https://kubernetes.default.svc, namespace: production }
+  clusterResourceWhitelist: [{ group: "", kind: Namespace }]
