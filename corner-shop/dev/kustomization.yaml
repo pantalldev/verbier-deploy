@@ -3,7 +3,7 @@ resources: [../base]
 images:
   - name: corner-shop
     newName: ghcr.io/pantalldev/corner-shop/app
-    digest: sha256:a65eeda41a8b57115933633f2b18c802810ad7c527dce0c32b2bfaf366771463 # e4990b4 Update the page when a pull request merges (6)
+    digest: sha256:b9bcc06f886cd01d307b421620e4e778404db108fc8859be75edb9d02e8a740f # 9e0f542 Add discount codes to checkout (1)
 patches:
   - target: { kind: Rollout }
     patch: |-
